@@ -13,6 +13,7 @@ import { RemotePathBrowserModal } from './RemotePathBrowserModal';
 import { DEFAULT_PROFILE, ONBOARDING_FALLBACK_KEY_FILENAME } from '../constants';
 import { errorMessage } from '../util/errorMessage';
 import { logger } from '../util/logger';
+import { normalizeRemotePath } from '../util/pathUtils';
 
 export interface OnboardingDeps {
   authResolver: AuthResolver;
@@ -329,7 +330,8 @@ export class OnboardingModal extends Modal {
     const client = new SftpClient(this.deps.authResolver, this.deps.hostKeyStore);
     try {
       await client.connect(this.profile);
-      await client.list(this.profile.remotePath);
+      // SFTP does not expand `~`; normalise like the real connect path does.
+      await client.list(normalizeRemotePath(this.profile.remotePath));
       await client.disconnect();
       this.alreadyDismissed = true;
       await this.onFinish({ profile: this.profile, dismissOnboarding: true });

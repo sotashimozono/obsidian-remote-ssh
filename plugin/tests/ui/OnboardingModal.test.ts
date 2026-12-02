@@ -12,6 +12,7 @@ vi.mock('../../src/ssh/SshKeyGen', () => ({
 
 import { OnboardingModal, type OnboardingFinishCallback } from '../../src/ui/OnboardingModal';
 import { generateEd25519KeyPair } from '../../src/ssh/SshKeyGen';
+import { SftpClient } from '../../src/ssh/SftpClient';
 
 // Stub auth deps — never connected, just exist for the modal.
 const authResolver = {} as AuthResolver;
@@ -45,6 +46,7 @@ function recordingFinish(): { calls: FinishCall[]; cb: OnboardingFinishCallback 
 interface ModalInternals {
   profile: SshProfile;
   saveOnly: () => Promise<void>;
+  saveAndTest: (btn: HTMLButtonElement) => Promise<void>;
 }
 function internals(m: OnboardingModal): ModalInternals {
   return m as unknown as ModalInternals;
@@ -242,6 +244,28 @@ describe('OnboardingModal', () => {
         dismissOnboarding: true,
       });
       expect(recordedNotices()).toContain('Profile saved');
+    });
+  });
+
+  describe('Save & test connection', () => {
+    it('lists a `~/`-prefixed remote path home-relative (SFTP does not expand `~`)', async () => {
+      const connect = vi.spyOn(SftpClient.prototype, 'connect').mockResolvedValue(undefined);
+      const disconnect = vi.spyOn(SftpClient.prototype, 'disconnect').mockResolvedValue(undefined);
+      const list = vi.spyOn(SftpClient.prototype, 'list').mockResolvedValue([]);
+      try {
+        const { calls, cb } = recordingFinish();
+        const modal = new OnboardingModal(new App(), deps, cb);
+        modal.open();
+        const m = internals(modal);
+        fillValidProfile(m.profile, { remotePath: '~/repos/notes/' });
+        await m.saveAndTest(document.createElement('button'));
+
+        expect(list).toHaveBeenCalledWith('repos/notes');
+        expect(calls).toHaveLength(1);
+        expect(calls[0].profile?.remotePath).toBe('~/repos/notes/');
+      } finally {
+        for (const spy of [connect, disconnect, list]) spy.mockRestore();
+      }
     });
   });
 
